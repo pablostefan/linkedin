@@ -3,9 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-function runZernio(args) {
+export function runZernio(args) {
   return new Promise((resolve, reject) => {
-    childProcess.execFile("npx", ["zernio", ...args], { shell: false, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+    childProcess.execFile("npx", ["zernio", ...args], { shell: false, timeout: 120_000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         const message = stderr?.trim() || error.message;
         const wrapped = new Error(`Zernio CLI failed: ${message}`);
@@ -54,6 +54,7 @@ function runZernioMentionResolve({ accountId, nameOrUrl, displayName, apiKey }) 
     }
 
     fetch(endpoint, {
+      signal: AbortSignal.timeout(30_000),
       headers: {
         Authorization: `Bearer ${apiKey}`
       }
@@ -88,7 +89,13 @@ function runZernioMentionResolve({ accountId, nameOrUrl, displayName, apiKey }) 
   });
 }
 
-export async function publishPost({ content, accountId, options = {} }) {
+function validatePublishOptions(options) {
+  for (const field of ["organizationUrn", "firstComment", "disableLinkPreview", "altText"]) {
+    if (options[field] !== undefined) throw Object.assign(new Error(`Zernio CLI does not support ${field}.`), { code: "unsupported_publish_option" });
+  }
+}
+
+async function buildPublishArgs({ content, accountId, options }) {
   const args = ["posts:create", "--text", content, "--accounts", accountId];
 
   if (options.isDraft) {
@@ -111,11 +118,32 @@ export async function publishPost({ content, accountId, options = {} }) {
     args.push("--tags", options.tags.join(","));
   }
 
-  if (options.imagePaths?.length) {
-    args.push("--media", options.imagePaths.join(","));
+  if ((options.imageUrls || options.imagePaths)?.length) {
+    const urls = [];
+    for (const item of options.imageUrls || options.imagePaths) {
+      const url = /^https?:\/\//.test(item) ? item : (await uploadMedia(item)).url;
+      if (url.includes(",")) throw new Error("Media URL must encode commas.");
+      urls.push(url);
+    }
+    args.push("--media", urls.join(","));
   }
 
-  return runZernio(args);
+  return args;
+}
+
+function isInvalidPublishResponse(result) {
+  return !result || typeof result !== "object" || Array.isArray(result) || Object.keys(result).length === 0 || result.raw !== undefined || result.success === false || result.error || result.post?.status === "failed";
+}
+
+export async function publishPost({ content, accountId, options = {} }) {
+  validatePublishOptions(options);
+  const args = await buildPublishArgs({ content, accountId, options });
+
+  const result = await runZernio(args);
+  if (isInvalidPublishResponse(result)) {
+    throw Object.assign(new Error("Zernio returned an invalid or failed publication response."), { code: "invalid_publish_response" });
+  }
+  return result;
 }
 
 export async function getAnalytics({ accountId, profileId, options = {} }) {
@@ -161,4 +189,15 @@ export async function resolveMention({ accountId, nameOrUrl, displayName }) {
 
 export async function getStatus() {
   return runZernio(["auth:check"]);
+}
+
+export async function uploadMedia(file) {
+  const result = await runZernio(["media:upload", file]);
+  if (!result?.url || !/^https?:\/\//.test(result.url)) {
+    throw Object.assign(new Error("Zernio upload did not return a media URL."), { code: "invalid_upload_response" });
+  }
+  return result;
+}
+export function listPosts({ page = 1, limit = 100 } = {}) {
+  return runZernio(["posts:list", "--status", "published", "--limit", String(limit), "--page", String(page)]);
 }

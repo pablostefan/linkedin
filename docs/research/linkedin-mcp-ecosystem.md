@@ -3,6 +3,9 @@
 > Última atualização: 2025-04-07
 > Contexto: levantamento de MCP servers, agentes e plugins focados em LinkedIn disponíveis no GitHub.
 
+> Levantamento histórico: versões, popularidade e disponibilidade refletem a pesquisa
+> registrada acima e não foram revalidadas nesta reorganização.
+
 ## Panorama
 
 - **219+ repositórios** no GitHub relacionados a LinkedIn MCP servers

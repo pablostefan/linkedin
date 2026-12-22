@@ -122,16 +122,16 @@ files_analyzed:
     lines: 250
 
   - file: PRD.yaml
-    path: docs/PRD.yaml
+    path: docs/archive/telegram-bot-integration/prd.yaml
     purpose: Product Requirements Document para integração Telegram bot
     key_elements:
       - element: scope.in_scope
         type: variable
-        location: "docs/PRD.yaml:22"
+        location: "docs/archive/telegram-bot-integration/prd.yaml:22"
         description: "9 itens in-scope incluindo long-polling, conversação IA, rich posts, agendamento"
       - element: decisions
         type: variable
-        location: "docs/PRD.yaml:81"
+        location: "docs/archive/telegram-bot-integration/prd.yaml:81"
         description: "6 ADRs: TypeScript, import direto, GitHub Models, chat_id auth, long-polling, Railway"
     language: yaml
     lines: 140

@@ -11,6 +11,7 @@ function makeTempConfig() {
     localDataDir: dir,
     draftsFilePath: path.join(dir, "drafts.json"),
     draftsBackupFilePath: path.join(dir, "drafts.bak.json"),
+    publishIntentsFilePath: path.join(dir, "intents.json"),
     publishHistoryFilePath: path.join(dir, "history.jsonl"),
     publishIntentTtlMs: 5 * 60 * 1000
   };
@@ -191,70 +192,70 @@ describe("local-state", () => {
     });
   });
 
-  describe("createPublishIntent and consumePublishIntent", () => {
-    it("creates intent with confirmation id", () => {
-      const intent = state.createPublishIntent({ content: "Publish this" });
+  describe("createPublishIntent and consumePublishIntent", async () => {
+    it("creates intent with confirmation id", async () => {
+      const intent = await state.createPublishIntent({ content: "Publish this" });
       assert.ok(intent.confirmationId);
       assert.equal(intent.content, "Publish this");
       assert.ok(intent.expiresAt);
     });
 
-    it("consumes valid intent", () => {
-      const intent = state.createPublishIntent({ content: "Publish this" });
-      const result = state.consumePublishIntent(intent.confirmationId);
+    it("consumes valid intent", async () => {
+      const intent = await state.createPublishIntent({ content: "Publish this" });
+      const result = await state.consumePublishIntent(intent.confirmationId);
       assert.equal(result.ok, true);
       assert.equal(result.intent.content, "Publish this");
       assert.ok(result.intent.consumedAt);
     });
 
-    it("rejects invalid confirmation id", () => {
-      const result = state.consumePublishIntent("bogus-id");
+    it("rejects invalid confirmation id", async () => {
+      const result = await state.consumePublishIntent("bogus-id");
       assert.equal(result.ok, false);
       assert.equal(result.code, "invalid_confirmation_id");
     });
 
-    it("rejects already consumed intent", () => {
-      const intent = state.createPublishIntent({ content: "Once" });
-      state.consumePublishIntent(intent.confirmationId);
-      const result = state.consumePublishIntent(intent.confirmationId);
+    it("rejects already consumed intent", async () => {
+      const intent = await state.createPublishIntent({ content: "Once" });
+      await state.consumePublishIntent(intent.confirmationId);
+      const result = await state.consumePublishIntent(intent.confirmationId);
       assert.equal(result.ok, false);
       assert.equal(result.code, "used_confirmation_id");
     });
 
-    it("rejects expired intent", () => {
+    it("rejects expired intent", async () => {
       // Create with very short TTL
       const shortConfig = { ...appConfig, publishIntentTtlMs: 1 };
-      const shortState = createLocalState(shortConfig);
-      const intent = shortState.createPublishIntent({ content: "Expire me" });
+      let now = Date.now();
+      const shortState = createLocalState(shortConfig, { now: () => now });
+      const intent = await shortState.createPublishIntent({ content: "Expire me" });
 
       // Advance time by consuming after a delay of ~2ms
-      const start = Date.now();
-      while (Date.now() - start < 5) { /* busy wait */ }
+      now += 5;
 
-      const result = shortState.consumePublishIntent(intent.confirmationId);
+      const result = await shortState.consumePublishIntent(intent.confirmationId);
       assert.equal(result.ok, false);
       assert.equal(result.code, "expired_confirmation_id");
     });
 
-    it("includes draftId when provided", () => {
-      const intent = state.createPublishIntent({ draftId: "d-1", content: "With draft" });
+    it("includes draftId when provided", async () => {
+      const intent = await state.createPublishIntent({ draftId: "d-1", content: "With draft" });
       assert.equal(intent.draftId, "d-1");
     });
 
-    it("includes rawContent when provided", () => {
-      const intent = state.createPublishIntent({ content: "Final", rawContent: "  Raw  " });
+    it("includes rawContent when provided", async () => {
+      const intent = await state.createPublishIntent({ content: "Final", rawContent: "  Raw  " });
       assert.equal(intent.rawContent, "Raw");
     });
 
-    it("rejects empty publish content", () => {
-      assert.throws(() => state.createPublishIntent({ content: "" }), (err) => {
+    it("rejects empty publish content", async () => {
+      await assert.rejects(() => state.createPublishIntent({ content: "" }), (err) => {
         assert.equal(err.code, "invalid_publish_content");
         return true;
       });
     });
 
-    it("includes scheduledFor and timezone when provided", () => {
-      const intent = state.createPublishIntent({
+    it("includes scheduledFor and timezone when provided", async () => {
+      const intent = await state.createPublishIntent({
         content: "Scheduled",
         scheduledFor: "2025-07-01T09:00:00Z",
         timezone: "America/Sao_Paulo",
@@ -263,20 +264,20 @@ describe("local-state", () => {
       assert.equal(intent.timezone, "America/Sao_Paulo");
     });
 
-    it("preserves scheduledFor through consume", () => {
-      const intent = state.createPublishIntent({
+    it("preserves scheduledFor through consume", async () => {
+      const intent = await state.createPublishIntent({
         content: "Scheduled",
         scheduledFor: "2025-07-01T09:00:00Z",
         timezone: "America/Sao_Paulo",
       });
-      const result = state.consumePublishIntent(intent.confirmationId);
+      const result = await state.consumePublishIntent(intent.confirmationId);
       assert.equal(result.ok, true);
       assert.equal(result.intent.scheduledFor, "2025-07-01T09:00:00Z");
       assert.equal(result.intent.timezone, "America/Sao_Paulo");
     });
 
-    it("omits scheduledFor and timezone when not provided", () => {
-      const intent = state.createPublishIntent({ content: "Immediate" });
+    it("omits scheduledFor and timezone when not provided", async () => {
+      const intent = await state.createPublishIntent({ content: "Immediate" });
       assert.equal(intent.scheduledFor, undefined);
       assert.equal(intent.timezone, undefined);
     });

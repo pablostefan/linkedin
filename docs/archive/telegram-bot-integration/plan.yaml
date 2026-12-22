@@ -3,7 +3,7 @@ objective: "Implementar bot do Telegram com IA para gerenciar workflow completo 
 planning_pass: 1
 
 context:
-  prd_path: docs/PRD.yaml
+  prd_path: docs/archive/telegram-bot-integration/prd.yaml
   constraints:
     - "Nao modificar arquivos existentes em src/*.js"
     - "Implementar bot em src/bot/ com TypeScript"
@@ -16,7 +16,7 @@ context:
     - "Nao usar travessao longo"
 
 artifacts:
-  plan_file: docs/plan/telegram-bot-integration/plan.yaml
+  plan_file: docs/archive/telegram-bot-integration/plan.yaml
   target_directories:
     - src/bot
     - src/bot/middleware
@@ -298,7 +298,7 @@ tasks:
       modify:
         - README.md
       create:
-        - docs/telegram-bot.md
+        - docs/guides/telegram-bot.md
     complexity: simple
     status: pending
 

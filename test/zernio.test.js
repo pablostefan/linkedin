@@ -10,7 +10,7 @@ describe("zernio", () => {
   beforeEach(async () => {
     execFileMock = mock.method(childProcess, "execFile");
     // Re-import to pick up mock — dynamic import busts cache
-    const mod = await import(`../src/zernio.js?t=${Date.now()}`);
+    const mod = await import(`../src/integrations/zernio.js?t=${Date.now()}`);
     publishPost = mod.publishPost;
     getAnalytics = mod.getAnalytics;
     resolveMention = mod.resolveMention;
@@ -115,24 +115,22 @@ describe("zernio", () => {
       assert.equal(args[args.indexOf("--timezone") + 1], "America/Sao_Paulo");
     });
 
-    it("does not include unsupported organization flag", async () => {
+    it("rejects unsupported organization option", async () => {
       fakeExecFileSuccess({ id: "post-1" });
-      await publishPost({ content: "Hi", accountId: "acc-1", options: { organizationUrn: "urn:li:organization:123" } });
-      const args = lastCallArgs();
-      assert.ok(!args.includes("--organization-urn"));
+      await assert.rejects(() => publishPost({ content: "Hi", accountId: "acc-1", options: { organizationUrn: "urn:li:organization:123" } }), { code: "unsupported_publish_option" });
+      assert.equal(execFileMock.mock.calls.length, 0);
     });
 
-    it("does not include unsupported first comment flag", async () => {
+    it("rejects unsupported first comment option", async () => {
       fakeExecFileSuccess({ id: "post-1" });
-      await publishPost({ content: "Hi", accountId: "acc-1", options: { firstComment: "link here" } });
-      const args = lastCallArgs();
-      assert.ok(!args.includes("--first-comment"));
+      await assert.rejects(() => publishPost({ content: "Hi", accountId: "acc-1", options: { firstComment: "link here" } }), { code: "unsupported_publish_option" });
+      assert.equal(execFileMock.mock.calls.length, 0);
     });
 
-    it("does not include unsupported disable link preview flag", async () => {
+    it("rejects unsupported link preview option", async () => {
       fakeExecFileSuccess({ id: "post-1" });
-      await publishPost({ content: "Hi", accountId: "acc-1", options: { disableLinkPreview: true } });
-      assert.ok(!lastCallArgs().includes("--disable-link-preview"));
+      await assert.rejects(() => publishPost({ content: "Hi", accountId: "acc-1", options: { disableLinkPreview: true } }), { code: "unsupported_publish_option" });
+      assert.equal(execFileMock.mock.calls.length, 0);
     });
 
     it("joins hashtags with comma", async () => {
@@ -155,11 +153,11 @@ describe("zernio", () => {
 
     it("joins image paths into --media", async () => {
       fakeExecFileSuccess({ id: "post-1" });
-      await publishPost({ content: "Hi", accountId: "acc-1", options: { imagePaths: ["/a.png", "/b.png"] } });
+      await publishPost({ content: "Hi", accountId: "acc-1", options: { imagePaths: ["https://example.com/a.png", "https://example.com/b.png"] } });
       const args = lastCallArgs();
       const idx = args.indexOf("--media");
       assert.ok(idx >= 0);
-      assert.equal(args[idx + 1], "/a.png,/b.png");
+      assert.equal(args[idx + 1], "https://example.com/a.png,https://example.com/b.png");
     });
   });
 

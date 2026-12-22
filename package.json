@@ -1,25 +1,26 @@
 {
-  "name": "linkedin-zernio-workflow",
-  "version": "2.0.0",
+  "name": "linkedin-publishing-mcp",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test",
-    "linkedin": "node src/cli.js",
-    "linkedin:status": "node src/cli.js status",
-    "linkedin:draft:create": "node src/cli.js draft create",
-    "linkedin:draft:list": "node src/cli.js draft list",
-    "linkedin:draft:show": "node src/cli.js draft show",
-    "linkedin:draft:update": "node src/cli.js draft update",
-    "linkedin:draft:delete": "node src/cli.js draft delete",
-    "linkedin:publish:prepare": "node src/cli.js publish prepare",
-    "linkedin:publish:confirm": "node src/cli.js publish confirm",
-    "linkedin:history:list": "node src/cli.js history list",
-    "linkedin:analytics": "node src/cli.js analytics",
-    "linkedin:mention:resolve": "node src/cli.js mention resolve",
-    "linkedin:posts:sync": "node src/posts-sync.js"
-  }
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "3.25.76"
+  },
+  "description": "Servidor MCP pessoal para planejamento editorial, rascunhos e publicação assistida no LinkedIn via Zernio",
+  "bin": {
+    "linkedin-publishing-mcp": "src/index.js"
+  },
+  "files": [
+    "src/",
+    "docs/guides/",
+    "README.md"
+  ]
 }

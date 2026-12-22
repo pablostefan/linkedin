@@ -1,176 +1,120 @@
-# LinkedIn Zernio Workflow
+# LinkedIn Publishing MCP
 
-Assistente local de publicacao no LinkedIn via GitHub Copilot no VS Code.
-Toda a interacao com a API do LinkedIn passa pelo Zernio CLI. O projeto nao roda servidor,
-nao usa OAuth direto e nao abre navegador.
+Servidor MCP pessoal para planejar, pesquisar, redigir, revisar, salvar e publicar
+posts no LinkedIn. O produto é o MCP: o aplicativo conectado fornece o modelo e a
+interface de conversa; o servidor oferece prompts editoriais, recursos e ferramentas.
+A integração de publicação continua sendo feita pelo Zernio CLI.
 
-## Pre-requisitos
+## Instalação
 
-| Ferramenta | Versao minima |
-|:-----------|:-------------|
-| Node.js | 18 |
-| npm | Bundled com Node 18+ |
-| Zernio CLI | 0.3.0 (`npm install -g @zernio/cli`) |
-
-O Zernio precisa estar configurado com conta e API key antes de usar o projeto.
-Verifique com `npx zernio status`. A configuracao fica em `~/.zernio/config.json`.
-
-## Instalacao
+Requisitos: Node.js 18 ou superior, npm e Zernio CLI configurado para a sua conta.
 
 ```bash
-npm install
+npm ci
 ```
 
-Nao ha servidor para iniciar. Todos os comandos rodam diretamente via CLI.
+O SDK MCP está fixado na linha 1.x para manter o suporte a Node 18. As credenciais
+permanecem na configuração local do Zernio ou em `ZERNIO_API_KEY`; não são enviadas
+como parâmetros de ferramentas.
 
-## Verificar conectividade
+## Conectar a um cliente MCP
 
-```bash
-npm run linkedin:status
+Configure um servidor local `stdio` no cliente. Exemplo genérico; a chave externa
+do arquivo de configuração varia conforme o aplicativo:
+
+```json
+{
+  "mcpServers": {
+    "linkedin": {
+      "command": "node",
+      "args": ["/caminho/absoluto/linkedin/src/index.js"],
+      "env": {
+        "LOCAL_DATA_DIR": "/caminho/absoluto/linkedin/.local/linkedin"
+      }
+    }
+  }
+}
 ```
 
-Retorna o estado da conta Zernio e a conexao com o LinkedIn. Se falhar, verifique a config com `npx zernio status`.
+No Mac deste projeto, a entrada é `/Users/pablostefan/GitHub/linkedin/src/index.js`.
+Use o caminho absoluto do Node se o aplicativo não herdar seu PATH; o Zernio
+precisa estar acessível no ambiente do processo. A entrada também está registrada
+como binário npm `linkedin-publishing-mcp`.
 
-## Fluxo canonico de publicacao
+`npm start` inicia o servidor e aguarda mensagens MCP. Não é um terminal interativo
+nem um servidor HTTP. O transporte usa `stdout` exclusivamente para mensagens MCP;
+logs e diagnósticos vão para `stderr`.
 
-1. Verificar conectividade: `npm run linkedin:status`
-2. Criar rascunho: `npm run linkedin:draft:create -- --content="Texto do post"`
-3. Revisar rascunho: `npm run linkedin:draft:show -- --draft-id=<uuid>`
-4. Preparar publicacao: `npm run linkedin:publish:prepare -- --draft-id=<uuid>`
-5. Confirmar publicacao: `npm run linkedin:publish:confirm -- --confirmation-id=<uuid>`
-6. Verificar resultado: `npm run linkedin:history:list`
+**Publicar e excluir rascunhos exige um cliente com elicitation de formulário.**
+Sem esse recurso, consultas, redação, rascunhos e preparação continuam disponíveis,
+mas o servidor recusa essas duas ações. Um argumento `confirmed: true` vindo do
+modelo não autoriza publicação. O cliente precisa apresentar o formulário à pessoa
+real e devolver sua resposta, sem autoaprovação.
 
-Regras de seguranca:
+## Ferramentas
 
-- Nunca publicar sem passar pelo `prepare` + `confirm`.
-- Nunca rodar `publish:confirm` sem aprovacao explicita do usuario.
-- O fluxo de confirmacao expira em 10 minutos.
+| Grupo | Ferramentas |
+|:------|:------------|
+| Conexão | `linkedin_status` |
+| Rascunhos | `draft_create`, `draft_update`, `draft_list`, `draft_get`, `draft_delete` |
+| Publicação | `publish_prepare`, `publish_confirm`, `publish_get` |
+| Consulta | `history_list`, `analytics_get` |
+| Contexto editorial | `posts_sync`, `mention_resolve` |
 
-## Comandos disponiveis
+As entradas são validadas. Resultados bem-sucedidos têm `structuredContent.result`
+e uma representação JSON em texto. Falhas de operação retornam `isError: true`,
+com `code` e `message` no conteúdo textual.
 
-### Status
+## Prompts e recursos
 
-```bash
-npm run linkedin:status
-```
+Os seis prompts são `linkedin_workflow`, `linkedin_planner`, `linkedin_editor`,
+`linkedin_critic`, `linkedin_researcher` e `linkedin_drafts`. Cada um recebe um
+argumento textual `context`. São instruções para o modelo do cliente: o servidor
+não contém um LLM nem executa subagentes próprios. A pesquisa web usa ferramentas
+do cliente ou fontes fornecidas pelo usuário; não há um motor de busca embutido.
 
-### Rascunhos
+Recursos disponíveis:
 
-```bash
-# Criar rascunho de texto
-npm run linkedin:draft:create -- --content="Texto do post"
+- `linkedin://posts/published`: cache editorial, atualizado por `posts_sync`.
+- `linkedin://guides/mentions`: regras de menções clicáveis.
+- `linkedin://guides/publishing`: publicação, mídia, estados e recuperação.
 
-# Criar rascunho com link preview (article)
-npm run linkedin:draft:create -- --content="Texto" --article-source="https://..." --article-title="Titulo" --article-description="Descricao"
+## Fluxo de publicação
 
-# Criar rascunho com imagem
-npm run linkedin:draft:create -- --content="Texto" --image-path="/caminho/absoluto/imagem.png" --image-alt="Descricao da imagem"
+1. Aplicar os prompts de planejamento, pesquisa, edição e crítica conforme o pedido.
+2. Resolver menções, salvar com `draft_create` e revisar com `draft_get`.
+3. Chamar `publish_prepare` com `draftId` ou conteúdo. Conferir texto, conta, mídia,
+   horário e limitações indicadas na preparação.
+4. Chamar `publish_confirm` com `confirmationId`. O servidor solicita aprovação
+   humana dessa preparação pelo cliente antes de publicar.
+5. Consultar `publish_get` e `history_list`. Um resultado incerto nunca é reenviado
+   automaticamente.
 
-# Listar rascunhos
-npm run linkedin:draft:list
+Links são incluídos no texto antes da aprovação. Imagens locais são verificadas e
+fazem upload pelo Zernio. Metadados personalizados de prévia e texto alternativo
+não são enviados pelo CLI instalado; a preparação informa essa limitação.
 
-# Ver rascunho especifico
-npm run linkedin:draft:show -- --draft-id=<uuid>
+## Dados e configuração
 
-# Atualizar rascunho
-npm run linkedin:draft:update -- --draft-id=<uuid> --content="Texto atualizado"
+O diretório padrão é `.local/linkedin/`, ignorado pelo Git. Os arquivos existentes
+de rascunhos, preparações, histórico e cache continuam sendo utilizados.
 
-# Remover rascunho
-npm run linkedin:draft:delete -- --draft-id=<uuid>
-```
+| Variável | Uso |
+|:---------|:----|
+| `LOCAL_DATA_DIR` | Diretório dos dados locais |
+| `ZERNIO_ACCOUNT_ID` | Conta Zernio; preserva o padrão anterior se omitida |
+| `PUBLISH_INTENT_TTL_MS` | Prazo positivo de confirmação; padrão de dez minutos |
+| `ZERNIO_API_KEY` | Chave opcional para resolver menções; fallback na configuração do Zernio |
 
-### Publicacao
-
-```bash
-# Preparar (congela o conteudo, retorna confirmation-id)
-npm run linkedin:publish:prepare -- --draft-id=<uuid>
-
-# Confirmar (publica de fato)
-npm run linkedin:publish:confirm -- --confirmation-id=<uuid>
-```
-
-### Historico
-
-```bash
-npm run linkedin:history:list
-```
-
-### Analytics
-
-```bash
-npm run linkedin:analytics
-npm run linkedin:analytics -- --days=30
-```
-
-### Posts publicados
-
-```bash
-npm run linkedin:posts:sync
-```
-
-Sincroniza todos os posts publicados do Zernio para `.local/linkedin/zernio-posts.json`.
-Usado pelos agentes de memoria editorial, duplicatas e performance para analisar conteudo historico.
-
-### Mencoes
-
-Para mencionar alguem num post, primeiro resolva o perfil:
-
-```bash
-npm run linkedin:mention:resolve -- --url="https://linkedin.com/in/nome-do-perfil"
-```
-
-O comando retorna o URN e o display name. Depois, insira a mencao diretamente no texto do post usando o formato:
-
-```
-@[Nome Completo](urn:li:person:xxxxx)
-```
-
-## Dados locais
-
-Os dados ficam em `.local/linkedin/`:
-
-| Arquivo | Conteudo |
-|:--------|:---------|
-| `drafts.json` | Rascunhos ativos |
-| `drafts.backup.json` | Backup atomico dos rascunhos |
-| `publish-history.jsonl` | Historico append-only de publicacoes |
-| `zernio-posts.json` | Cache dos posts publicados sincronizado do Zernio |
-
-## Agentes Copilot
-
-O projeto inclui agentes especializados em `.github/agents/` para o fluxo completo de criacao de posts:
-
-| Agente | Responsabilidade |
-|:-------|:----------------|
-| LinkedIn Publishing Orchestrator | Roteador principal. Detecta fase e delega |
-| LinkedIn Topic Interviewer | Clarificacao de tema, objetivo e angulo |
-| LinkedIn Editorial Memory | Contexto historico: temas cobertos, gaps, cadencia |
-| LinkedIn Post Critic | Revisao editorial: hook, CTA, tamanho, valor |
-| LinkedIn Hook Optimizer | Avalia e otimiza hooks com alternativas por tipo |
-| LinkedIn Voice Validator | Valida voz do autor: emojis, tom, filler corporativo |
-| LinkedIn Fact Checker | Verifica claims factuais e precisao tecnica |
-| LinkedIn Performance Coach | Recomenda formato, tamanho e timing baseado em dados |
-| LinkedIn Format Strategist | Decide formato: text-only, article-preview ou image |
-| LinkedIn Visual Briefing | Briefing visual e prompt para geracao de imagem |
-| LinkedIn Duplicate Guard | Verificacao de duplicatas com similarity scoring |
-| LinkedIn Preview QA | Valida rendering: OG metadata, limites, integridade |
-| LinkedIn Draft Manager | Operacoes CLI: draft, prepare, confirm, history |
-
-Agentes externos (nao neste repo): `reepl-linkedin` (copy generation).
-
-Diretrizes editoriais em `.github/instructions/linkedin-editorial-guidelines.instructions.md`.
-
-## Testes
+## Desenvolvimento
 
 ```bash
 npm test
 ```
 
-Roda todos os testes com o test runner nativo do Node.js (`node --test`).
+Os testes cobrem serviços e protocolo MCP: descoberta, ferramentas, prompts,
+recursos, aprovação humana, recusas, concorrência e reinício de processos stdio.
+O Zernio é simulado; nenhum teste publica no LinkedIn.
 
-## Limitacoes
-
-- Projeto single-user e local-only.
-- Publicacao, analytics e resolucao de mencoes passam exclusivamente pelo Zernio CLI.
-- Nao ha forma suportada de publicacao direta sem `prepare` + `confirm`.
-- Rascunhos usam JSON simples com escrita atomica. Se `drafts.json` corromper, os comandos falham com erro claro.
+Veja o [índice da documentação](docs/README.md), a [arquitetura](docs/architecture.md)
+e a [migração para MCP](docs/guides/migration.md).

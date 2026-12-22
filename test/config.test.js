@@ -28,3 +28,14 @@ describe("config", () => {
     assert.ok(config.publishHistoryFilePath.includes(".local/linkedin"));
   });
 });
+
+it("supports isolated directories and account overrides, and rejects invalid TTL", async () => {
+  const { createConfig } = await import("../src/config.js");
+  const custom = createConfig({ LOCAL_DATA_DIR: "/tmp/linkedin-custom", ZERNIO_ACCOUNT_ID: "account-custom", PUBLISH_INTENT_TTL_MS: "1500" });
+  assert.equal(custom.zernioAccountId, "account-custom");
+  assert.equal(custom.publishIntentTtlMs, 1500);
+  assert.equal(custom.postsFilePath, "/tmp/linkedin-custom/zernio-posts.json");
+  for (const value of ["NaN", "Infinity", "-1", "0"]) {
+    assert.throws(() => createConfig({ PUBLISH_INTENT_TTL_MS: value }), { code: "invalid_config" });
+  }
+});
